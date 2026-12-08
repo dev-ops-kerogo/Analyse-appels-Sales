@@ -472,7 +472,11 @@ h1,h2,h3{color:var(--navy)}
 /* Pont Apps Script : un seul échange au chargement, et affichage immédiat depuis le cache du navigateur */
 (function(){
  const showErr=(fn,m)=>{console.error("Apps Script",fn,m);let b=document.getElementById("srvErr");if(!b){b=document.createElement("div");b.id="srvErr";b.setAttribute("role","alert");b.style.cssText="position:fixed;left:16px;right:16px;bottom:16px;z-index:9999;background:#FBE9E5;color:#9B2C1C;border:1px solid #E7A99B;border-radius:12px;padding:12px 16px;font:600 14px/1.45 Inter,Arial,sans-serif;white-space:pre-wrap";document.body.appendChild(b);}b.textContent+=(b.textContent?"\n":"")+"Erreur serveur ("+fn+") : "+m;};
- const call=(fn,...a)=>new Promise((res,rej)=>google.script.run.withSuccessHandler(res).withFailureHandler(e=>{const m=String(e&&e.message||e);showErr(fn,m);rej({code:"server",message:m});})[fn](...a));
+ /* les demandes à l'IA sont un complément : en cas d'échec, un nouvel essai discret, et jamais de bandeau rouge */
+ const DISCRET=["askClaude","askCoach","profiles"];
+ const call=(fn,...a)=>new Promise((res,rej)=>{const go=essai=>google.script.run.withSuccessHandler(res).withFailureHandler(e=>{const m=String(e&&e.message||e);
+  if(DISCRET.indexOf(fn)!==-1){console.warn("Apps Script",fn,m);if(!essai){setTimeout(()=>go(1),4000);return;}rej({code:"rate_limited",message:m});return;}
+  showErr(fn,m);rej({code:"server",message:m});})[fn](...a);go(0);});
  window.addEventListener("error",e=>{const el=document.getElementById("sub");if(el&&/Chargement/.test(el.textContent))el.textContent="Erreur d’affichage : "+e.message;});
  window.__loaded={};const L={},DATA={};let ME=null,FRESH=false;
  const emit=n=>{const rows=DATA[n]||[];(L[n]||[]).forEach(cb=>cb({docs:rows.map(r=>({id:r.id,exists:true,data:()=>r.data}))}));};
@@ -971,7 +975,7 @@ function lastCard(name,beforeISO){return Object.values(S.cards).filter(c=>c.comm
 function renderPanel(){const p=$("panel");if(S.access&&myRole()==="admin"){p.innerHTML=accessPanel();p.classList.add("open");p.setAttribute("aria-hidden","false");$("scrim").classList.add("on");return;}
  if(!S.coach){p.classList.remove("open");p.setAttribute("aria-hidden","true");$("scrim").classList.toggle("on",!!S.open);return;}
  const name=S.coach,{st,pistes,fr,trio}=coachData(name),ai=S.ai[aiKey(name)],nv=niveau(st.score),prev=lastCard(name);
- const months=[...new Set(rowsP().filter(r=>r.commercial===name).map(r=>String(r.date_appel).slice(0,7)))].sort().reverse();
+ const months=[...new Set(rowsP().filter(r=>r.commercial===name).map(r=>String(r.date_appel).slice(0,7)))].filter(m=>/^\d{4}-\d{2}$/.test(m)).sort().reverse();
  const cards=Object.entries(S.cards).filter(([,c])=>c.commercial===name).sort((a,b)=>String(b[1].cree_le).localeCompare(String(a[1].cree_le)));
  const dpt=(a,b)=>a===null||a===undefined||b===null||b===undefined?"":`<span class="tag ${a-b>0?"won":a-b<0?"lost":"neu"}">${a-b>0?"+":""}${a-b} ${Math.abs(a-b)>1?"pts":"pt"}</span>`;const cmp=(lbl,a,b)=>`<div><span>${lbl}</span><b class="n">${ok(a)}</b><span class="cmpeq"><span class="eqpill">Équipe ${ok(b)}</span>${dpt(a,b)}</span></div>`;
  const delta=(a,b)=>a===null||a===undefined||b===null||b===undefined?"":`<span class="tag ${a-b>0?"won":a-b<0?"lost":"neu"}">${a-b>0?"+":""}${a-b} ${Math.abs(a-b)>1?"pts":"pt"}</span>`;
@@ -2067,7 +2071,8 @@ function draw(){const R=vis(),nW=LST.R.filter(r=>r.resultat==="Gagné").length,n
  box.querySelector(".lbd").innerHTML=R.length?`<table><thead><tr><th>Date</th><th>Client</th><th>Commercial</th><th>Résultat</th><th>Ce qui s’est dit</th><th></th></tr></thead><tbody>${R.map(r=>{const x=LST.extrait?LST.extrait(r):"";
   return `<tr><td class="n" style="white-space:nowrap">${fdate(r.date_appel)}</td><td>${e_(nomClient(r.client)||"Client non renseigné")}<div class="lowtxt">${Math.round((r.duree_s||0)/60)} min</div></td><td>${e_(r.commercial)}</td><td>${typeof resTag==="function"?resTag(r):e_(r.resultat||"–")}</td><td style="min-width:240px">${x||`<span class="lowtxt">${e_(r.f?.resume||"")}</span>`}</td><td><button class="btn alt" data-lopen="${e_(r.call_id)}">Écouter</button></td></tr>`;}).join("")}</tbody></table>`:`<p class="lowtxt" style="padding:16px 0">Aucun appel dans cette sélection.</p>`;}
 window.ouvrirListeAppels=function(titre,sous,R,extrait){LST.titre=titre;LST.sous=sous;LST.R=[...R].sort((a,b)=>String(b.date_appel).localeCompare(String(a.date_appel)));LST.extrait=extrait||null;
- LST.filtre=R.some(r=>r.resultat==="Perdu")&&R.some(r=>r.resultat!=="Perdu")&&/perdu/i.test(sous)?"Perdu":"";LST.coach=S.coach||null;draw();box.classList.add("on");back.classList.remove("on");};
+ LST.filtre=R.some(r=>r.resultat==="Perdu")&&R.some(r=>r.resultat!=="Perdu")&&/perdu/i.test(sous)?"Perdu":"";LST.coach=S.coach||null;draw();box.classList.add("on");back.classList.remove("on");
+ try{const tx=window.__chargerTextes&&window.__chargerTextes();if(tx&&tx.then)tx.then(()=>{if(box.classList.contains("on"))draw();});}catch(e){}};
 function fermer(){box.classList.remove("on");}
 function csv(){const R=vis(),q=s=>'"'+String(s??"").replace(/"/g,'""')+'"';
  const lignes=[["Date","Client","Commercial","Résultat","Durée (min)","Résumé","Identifiant Aircall"].map(q).join(";")].concat(R.map(r=>[fdate(r.date_appel),nomClient(r.client),r.commercial,r.resultat||"",Math.round((r.duree_s||0)/60),r.f?.resume||"",r.call_id].map(q).join(";")));
@@ -2101,7 +2106,7 @@ whyLose=function(R,max,span){const os=objStats(R).map(x=>({...x,g:x.pl-x.pw}));c
  return `<div class="card ${span}"><div class="ch"><div><h2>Pourquoi on perd : les freins des prospects ${i("whylose")}</h2><p>Part des appels qui évoquent chaque frein. Les freins qui font perdre sont en tête. Cliquez sur un frein pour obtenir la liste des appels à réécouter.</p></div><div class="leg"><span class="l">Perdus</span><span class="w" style="--c:var(--pos)">Gagnés</span></div></div>
  ${list.length?bfHead+list.map(x=>`<div class="lstlink" data-lobj="${x.c}" title="Voir les appels où ce frein apparaît">`+bfRow(OBJ[x.c],pl(x.n,"appel"),x.pl,x.pw,x.g>=15?`<span class="tag lost">Fait perdre</span>`:x.pw-x.pl>=15?`<span class="tag won">Bien traité</span>`:`<span class="tag neu">Peu d’écart</span>`)+`</div>`).join(""):"<p class='lowtxt'>Aucun frein relevé.</p>"}</div>`;};
 /* 2. Profil du commercial : encadré « Ses appels à réécouter » */
-const _rpL=renderPanel;renderPanel=function(){_rpL();const p=$("panel");if(!S.coach||S.coachCall||S.access||!p||p.querySelector("#lstbox"))return;
+const _rpL=renderPanel;renderPanel=function(){try{_rpL();}catch(e){console.error("Profil : une partie n’a pas pu s’afficher",e);}const p=$("panel");if(!S.coach||S.coachCall||S.access||!p||p.querySelector("#lstbox"))return;
  const name=S.coach,{L}=coachSet(name);if(!L.length)return;const nL=lost(L).length,nW=won(L).length;
  const fr=objStats(L).map(x=>{const A=L.filter(r=>hasObj(r,x.c)),pl=lost(A).length;return{c:x.c,n:A.length,pl,part:pc(pl,nL)};}).sort((a,b)=>b.pl-a.pl||b.n-a.n).slice(0,6);
  const et=Object.keys(STEPS).map(k=>{const ev=L.filter(r=>["maitrise","acquisition","non_acquis"].includes(lvOf(r,k))),ko=ev.filter(etapeRatee(k)).length;return{k,ev:ev.length,ko,m:ev.length?pc(ev.length-ko,ev.length):null};}).filter(x=>x.ev>=5&&x.m<cible()).sort((a,b)=>a.m-b.m).slice(0,4);
@@ -2116,6 +2121,11 @@ const pl_=n=>typeof pl==="function"?pl(n,"appel"):n+" appels";
 const _tr=teamRows;teamRows=function(R){return _tr(R).map(x=>{if(typeof x.coach!=="string")return x;const k=Object.keys(STEPS).find(k=>x.coach.includes(`<span class="tag warn">${STEPS[k]}</span>`));
  if(!k)return x;return{...x,coach:x.coach.replace(`<span class="tag warn">${STEPS[k]}</span>`,`<button class="tag warn lstbtn" data-lstep="${k}" data-lcom="${e_(x.c)}" title="Voir ses appels où cette étape n’est pas maîtrisée">${STEPS[k]} ›</button>`)};});};
 })();
+</script>
+<script>
+/* Appels sans date : ils ne doivent jamais bloquer l'affichage (graphiques par semaine, profil) */
+weekKey=function(d){const s=String(d||"").slice(0,10);if(!/^\d{4}-\d{2}-\d{2}$/.test(s))return "";const x=new Date(s+"T12:00:00");if(isNaN(x))return "";x.setDate(x.getDate()-((x.getDay()+6)%7));return x.toISOString().slice(0,10);};
+(function(){const _ws=weeklySvg;weeklySvg=function(R,names){return _ws((R||[]).filter(r=>weekKey(r.date_appel)),names);};})();
 </script>
 </body>
 </html>
