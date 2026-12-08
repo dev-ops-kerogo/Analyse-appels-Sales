@@ -2029,5 +2029,93 @@ TIPS.vgp="Citations relevées par l’analyse dans les appels dont le résultat 
 document.addEventListener("click",e=>{const b=e.target.closest("[data-vth]");if(b){S.vth=b.dataset.vth;render();}});
 
 </script>
+<script>
+/* ===== Retour d'Edouard : cliquer sur un chiffre pour obtenir la liste des appels à réécouter ===== */
+(function(){
+const css=document.createElement("style");css.textContent=`
+#lst{position:fixed;inset:0;z-index:9000;display:none;align-items:center;justify-content:center;background:rgba(13,11,76,.45);padding:16px}
+#lst.on{display:flex}
+#lst .lbox{position:relative;background:var(--card,#fff);color:var(--ink);border-radius:16px;max-width:1000px;width:100%;max-height:88vh;display:flex;flex-direction:column;box-shadow:0 20px 50px rgba(0,0,0,.25)}
+#lst .lhd{padding:18px 52px 12px 20px;border-bottom:1px solid var(--line)}
+#lst .lhd h2{margin:0 0 4px;font-size:18px}
+#lst .lchips{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;align-items:center}
+#lst .lchips button{border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:999px;padding:5px 12px;font:inherit;font-size:13px;cursor:pointer}
+#lst .lchips button.on{background:var(--brand);border-color:var(--brand);color:#fff}
+#lst .lbd{overflow:auto;padding:0 20px 16px}
+#lst table{width:100%;border-collapse:collapse;font-size:13.5px}
+#lst th{position:sticky;top:0;background:var(--card,#fff);font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.03em}
+#lst td,#lst th{padding:9px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+#lst .lx{position:absolute;top:12px;right:14px;border:0;background:transparent;font-size:24px;line-height:1;color:var(--muted);cursor:pointer}
+#lst .lq{color:var(--muted);font-style:italic}
+.lstlink{cursor:pointer;border-radius:8px}.lstlink:hover{background:rgba(87,70,255,.07)}
+button.lstbtn{cursor:pointer;font:inherit}
+#lstBack{position:fixed;left:16px;bottom:16px;z-index:8999;display:none;border:0;border-radius:999px;padding:10px 16px;background:#2A286B;color:#fff;font:600 14px/1.3 Inter,Arial,sans-serif;box-shadow:0 10px 26px rgba(13,11,76,.3);cursor:pointer}
+#lstBack.on{display:block}
+.lstrow{display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:center;padding:8px 6px;border-bottom:1px solid var(--line)}
+.lstrow:last-child{border-bottom:0}
+@media (max-width:640px){#lst .lhd{padding-right:44px}#lst td:nth-child(5),#lst th:nth-child(5){display:none}.lstrow{grid-template-columns:1fr auto}}`;
+document.head.appendChild(css);
+const box=document.createElement("div");box.id="lst";box.setAttribute("role","dialog");box.setAttribute("aria-modal","true");box.innerHTML='<div class="lbox"><button class="lx" data-lclose aria-label="Fermer">×</button><div class="lhd"></div><div class="lbd"></div></div>';document.body.appendChild(box);
+const back=document.createElement("button");back.id="lstBack";document.body.appendChild(back);
+const LST={titre:"",sous:"",R:[],extrait:null,filtre:"",coach:null};
+const e_=s=>typeof esc==="function"?esc(s):String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const vis=()=>LST.filtre?LST.R.filter(r=>r.resultat===LST.filtre):LST.R;
+function draw(){const R=vis(),nW=LST.R.filter(r=>r.resultat==="Gagné").length,nL=LST.R.filter(r=>r.resultat==="Perdu").length;
+ box.querySelector(".lhd").innerHTML=`<h2>${e_(LST.titre)}</h2><div class="lowtxt">${LST.sous}</div><div class="lchips">
+  <button data-lf="" class="${LST.filtre===""?"on":""}">Tous (${LST.R.length})</button><button data-lf="Perdu" class="${LST.filtre==="Perdu"?"on":""}">Perdus (${nL})</button><button data-lf="Gagné" class="${LST.filtre==="Gagné"?"on":""}">Gagnés (${nW})</button>
+  <span style="flex:1"></span><button data-lcsv>Télécharger la liste</button></div>`;
+ box.querySelector(".lbd").innerHTML=R.length?`<table><thead><tr><th>Date</th><th>Client</th><th>Commercial</th><th>Résultat</th><th>Ce qui s’est dit</th><th></th></tr></thead><tbody>${R.map(r=>{const x=LST.extrait?LST.extrait(r):"";
+  return `<tr><td class="n" style="white-space:nowrap">${fdate(r.date_appel)}</td><td>${e_(nomClient(r.client)||"Client non renseigné")}<div class="lowtxt">${Math.round((r.duree_s||0)/60)} min</div></td><td>${e_(r.commercial)}</td><td>${typeof resTag==="function"?resTag(r):e_(r.resultat||"–")}</td><td style="min-width:240px">${x||`<span class="lowtxt">${e_(r.f?.resume||"")}</span>`}</td><td><button class="btn alt" data-lopen="${e_(r.call_id)}">Écouter</button></td></tr>`;}).join("")}</tbody></table>`:`<p class="lowtxt" style="padding:16px 0">Aucun appel dans cette sélection.</p>`;}
+window.ouvrirListeAppels=function(titre,sous,R,extrait){LST.titre=titre;LST.sous=sous;LST.R=[...R].sort((a,b)=>String(b.date_appel).localeCompare(String(a.date_appel)));LST.extrait=extrait||null;
+ LST.filtre=R.some(r=>r.resultat==="Perdu")&&R.some(r=>r.resultat!=="Perdu")&&/perdu/i.test(sous)?"Perdu":"";LST.coach=S.coach||null;draw();box.classList.add("on");back.classList.remove("on");};
+function fermer(){box.classList.remove("on");}
+function csv(){const R=vis(),q=s=>'"'+String(s??"").replace(/"/g,'""')+'"';
+ const lignes=[["Date","Client","Commercial","Résultat","Durée (min)","Résumé","Identifiant Aircall"].map(q).join(";")].concat(R.map(r=>[fdate(r.date_appel),nomClient(r.client),r.commercial,r.resultat||"",Math.round((r.duree_s||0)/60),r.f?.resume||"",r.call_id].map(q).join(";")));
+ const u=URL.createObjectURL(new Blob(["﻿"+lignes.join("\n")],{type:"text/csv;charset=utf-8"})),a=document.createElement("a");a.href=u;a.download=("appels "+LST.titre).replace(/[^\p{L}\p{N} _.-]/gu,"").slice(0,80)+".csv";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000);}
+const objExtrait=c=>r=>{const o=(r.f?.objections||[]).find(o=>o.categorie===c);if(!o)return "";
+ return `${o.verbatim_prospect?`<span class="lq">« ${e_(String(o.verbatim_prospect).replace(/^[«"\s]+|[»"\s]+$/g,""))} »</span>`:""}${o.type_reponse&&typeof REP!=="undefined"&&REP[o.type_reponse]?`<div class="lowtxt" style="margin-top:3px">Réponse : ${e_(REP[o.type_reponse])}</div>`:""}`;};
+const lvOf=(r,k)=>typeof lv==="function"?lv(r.f?.pitch?.[k]):"";
+const etapeRatee=k=>r=>["acquisition","non_acquis"].includes(lvOf(r,k));
+const cible=()=>typeof NIVEAU_CIBLE!=="undefined"?NIVEAU_CIBLE:70;
+const pc=(a,b)=>b?Math.round(100*a/b):0;
+/* clics : en phase de capture pour passer avant l'ouverture du profil */
+document.addEventListener("click",ev=>{const t=ev.target.closest("[data-lobj],[data-lstep],[data-lres],[data-lopen],[data-lclose],[data-lf],[data-lcsv],#lstBack");if(!t)return;
+ if(t.id==="lstBack"){back.classList.remove("on");S.open=null;renderDrawer();if(LST.coach){S.coach=LST.coach;S.coachCall=null;renderPanel();}box.classList.add("on");return;}
+ if(t.hasAttribute("data-lclose")){fermer();return;}
+ if(t.dataset.lf!==undefined&&t.closest("#lst")){LST.filtre=t.dataset.lf;draw();return;}
+ if(t.hasAttribute("data-lcsv")){csv();return;}
+ if(t.dataset.lopen){fermer();S.open=t.dataset.lopen;if(S.coach){S.coach=null;S.coachPer="";renderPanel();}renderDrawer();back.textContent="← Revenir à la liste ("+vis().length+" appels)";back.classList.add("on");return;}
+ ev.stopPropagation();ev.preventDefault();
+ const com=t.dataset.lcom||"",base=com?(typeof coachSet==="function"&&S.coach===com?coachSet(com).L:rows(true).filter(r=>r.commercial===com)):rows(),qui=com?" · "+com:"";
+ if(t.dataset.lobj){const c=t.dataset.lobj,L=base.filter(r=>hasObj(r,c)),p=lost(L).length;
+  ouvrirListeAppels(OBJ[c]+qui,`Appels où le prospect évoque ce frein : ${L.length}, dont ${p} perdus. Le filtre « Perdus » est appliqué : ce sont les appels à réécouter en priorité.`,L,objExtrait(c));}
+ else if(t.dataset.lstep){const k=t.dataset.lstep,L=base.filter(etapeRatee(k));
+  ouvrirListeAppels(STEPS[k]+qui,`Appels où cette étape n’est pas maîtrisée (faite en partie ou pas faite) : ${L.length}.`,L);}
+ else if(t.dataset.lres!==undefined){const L=t.dataset.lres?base.filter(r=>r.resultat===t.dataset.lres):base;
+  ouvrirListeAppels((t.dataset.lres==="Perdu"?"Appels perdus":t.dataset.lres==="Gagné"?"Appels gagnés":"Tous les appels")+qui,`${L.length} appels analysés sur la période choisie.`,L);}
+},true);
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&box.classList.contains("on"))fermer();});
+document.addEventListener("click",e=>{if(e.target===box)fermer();});
+/* 1. « Pourquoi on perd » : chaque frein est cliquable */
+whyLose=function(R,max,span){const os=objStats(R).map(x=>({...x,g:x.pl-x.pw}));const lose=os.filter(x=>x.g>=15).sort((a,b)=>b.g-a.g),rest=os.filter(x=>x.g<15).sort((a,b)=>b.n-a.n);const list=[...lose,...rest].slice(0,max);
+ return `<div class="card ${span}"><div class="ch"><div><h2>Pourquoi on perd : les freins des prospects ${i("whylose")}</h2><p>Part des appels qui évoquent chaque frein. Les freins qui font perdre sont en tête. Cliquez sur un frein pour obtenir la liste des appels à réécouter.</p></div><div class="leg"><span class="l">Perdus</span><span class="w" style="--c:var(--pos)">Gagnés</span></div></div>
+ ${list.length?bfHead+list.map(x=>`<div class="lstlink" data-lobj="${x.c}" title="Voir les appels où ce frein apparaît">`+bfRow(OBJ[x.c],pl(x.n,"appel"),x.pl,x.pw,x.g>=15?`<span class="tag lost">Fait perdre</span>`:x.pw-x.pl>=15?`<span class="tag won">Bien traité</span>`:`<span class="tag neu">Peu d’écart</span>`)+`</div>`).join(""):"<p class='lowtxt'>Aucun frein relevé.</p>"}</div>`;};
+/* 2. Profil du commercial : encadré « Ses appels à réécouter » */
+const _rpL=renderPanel;renderPanel=function(){_rpL();const p=$("panel");if(!S.coach||S.coachCall||S.access||!p||p.querySelector("#lstbox"))return;
+ const name=S.coach,{L}=coachSet(name);if(!L.length)return;const nL=lost(L).length,nW=won(L).length;
+ const fr=objStats(L).map(x=>{const A=L.filter(r=>hasObj(r,x.c)),pl=lost(A).length;return{c:x.c,n:A.length,pl,part:pc(pl,nL)};}).sort((a,b)=>b.pl-a.pl||b.n-a.n).slice(0,6);
+ const et=Object.keys(STEPS).map(k=>{const ev=L.filter(r=>["maitrise","acquisition","non_acquis"].includes(lvOf(r,k))),ko=ev.filter(etapeRatee(k)).length;return{k,ev:ev.length,ko,m:ev.length?pc(ev.length-ko,ev.length):null};}).filter(x=>x.ev>=5&&x.m<cible()).sort((a,b)=>a.m-b.m).slice(0,4);
+ const ligne=(attr,lib,info,btn)=>`<div class="lstrow lstlink" ${attr}><div><b>${lib}</b><div class="lowtxt">${info}</div></div><span class="tag neu" style="white-space:nowrap">${btn}</span><span aria-hidden="true">›</span></div>`;
+ const h=`<div class="box" id="lstbox" style="grid-column:span 12"><h3>Ses appels à réécouter</h3><p class="lowtxt" style="margin:0 0 8px">Cliquez sur une ligne pour obtenir la liste des appels, les écouter et la télécharger.</p>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px"><button class="btn alt" data-lres="Perdu" data-lcom="${e_(name)}">Ses ${nL} appels perdus</button><button class="btn alt" data-lres="Gagné" data-lcom="${e_(name)}">Ses ${nW} appels gagnés</button></div>
+  ${fr.length?`<h4 style="margin:10px 0 2px;font-size:14px">Par frein du prospect</h4>${fr.map(x=>ligne(`data-lobj="${x.c}" data-lcom="${e_(name)}"`,OBJ[x.c],`${x.pl} perdus${nL?` · ${x.part} % de ses appels perdus`:""}`,pl_(x.n))).join("")}`:""}
+  ${et.length?`<h4 style="margin:14px 0 2px;font-size:14px">Par étape sous l’objectif de ${cible()} %</h4>${et.map(x=>ligne(`data-lstep="${x.k}" data-lcom="${e_(name)}"`,STEPS[x.k],`maîtrisée dans ${x.m} % des appels où elle est évaluée`,`${x.ko} à revoir`)).join("")}`:""}</div>`;
+ const tgt=[...p.querySelectorAll(".box h3")].find(x=>/freins les plus fréquents/i.test(x.textContent));(tgt?tgt.closest(".box"):p.querySelector(".pgrid")?.lastElementChild)?.insertAdjacentHTML(tgt?"afterend":"beforeend",h);};
+const pl_=n=>typeof pl==="function"?pl(n,"appel"):n+" appels";
+/* 3. Tableau de l'équipe : l'étape à travailler ouvre les appels concernés */
+const _tr=teamRows;teamRows=function(R){return _tr(R).map(x=>{if(typeof x.coach!=="string")return x;const k=Object.keys(STEPS).find(k=>x.coach.includes(`<span class="tag warn">${STEPS[k]}</span>`));
+ if(!k)return x;return{...x,coach:x.coach.replace(`<span class="tag warn">${STEPS[k]}</span>`,`<button class="tag warn lstbtn" data-lstep="${k}" data-lcom="${e_(x.c)}" title="Voir ses appels où cette étape n’est pas maîtrisée">${STEPS[k]} ›</button>`)};});};
+})();
+</script>
 </body>
 </html>
