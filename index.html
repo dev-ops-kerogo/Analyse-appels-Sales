@@ -1950,7 +1950,7 @@ TIPS.col_focus="L’étape de l’appel qu’il maîtrise le moins bien par rapp
 /* Couverture : appels analysés sur appels passés, en clair */
 addCouverture=function(){if(S.tab!=="equipe")return;const t=[...document.querySelectorAll("#view table")].find(x=>x.querySelector("tr[data-coach]"));if(!t||t.dataset.cov)return;t.dataset.cov="1";
  const hr=t.querySelector("thead tr");if(hr)hr.insertAdjacentHTML("beforeend",`<th>Appels analysés sur appels passés ${i("couverture")}</th>`);
- t.querySelectorAll("tr[data-coach]").forEach(tr=>{const c=couverture(tr.dataset.coach);tr.insertAdjacentHTML("beforeend",`<td>${c?`<b>${c.n}</b> sur ${c.tot} <span class="tag ${c.p<80?"warn":"won"}">${c.p} %</span>${c.p<80?'<div class="lowtxt" style="margin-top:3px">chiffres à prendre avec prudence</div>':""}`:"<span class='lowtxt'>–</span>"}</td>`);});};
+ t.querySelectorAll("tr[data-coach]").forEach(tr=>{const c=couverture(tr.dataset.coach);tr.insertAdjacentHTML("beforeend",`<td>${c?(c.n>c.tot?`<b>${c.n}</b> analysés <span class="tag warn">total à vérifier</span><div class="lowtxt" style="margin-top:3px">Salesforce ne compte que ${c.tot} appels : une de ses lignes n’y remonte pas</div>`:`<b>${c.n}</b> sur ${c.tot} <span class="tag ${c.p<80?"warn":"won"}">${c.p} %</span>${c.p<80?'<div class="lowtxt" style="margin-top:3px">chiffres à prendre avec prudence</div>':""}`):"<span class='lowtxt'>–</span>"}</td>`);});};
 TIPS.couverture="Combien de ses appels ont pu être analysés, sur tous ceux qu’il a passés : appels de ses lignes sales, décrochés, de plus de 90 secondes, d’après Salesforce, sur la période. Un appel n’est pas analysé quand Aircall n’a pas d’enregistrement ou de transcription. Sous 80 %, ses chiffres reposent sur une partie de ses appels seulement.";
 /* Appels parfaits : définition assouplie */
 parfait=function(r){const ev=Object.keys(STEPS).map(k=>lv(r.f.pitch?.[k])).filter(x=>x in PTS);if(ev.length<3)return false;if(ev.some(x=>x==="non_acquis"))return false;return ev.filter(x=>x==="maitrise").length/ev.length>=0.85;};
@@ -1968,6 +1968,63 @@ S.taH=S.taH||{};S.taV=S.taV||{};
   t.addEventListener("mouseup",()=>{S.taH[k]=t.offsetHeight;});});};
  const _rp=renderPanel;renderPanel=function(){_rp();fix();};
  document.addEventListener("input",e=>{if(e.target.matches&&e.target.matches(".trio textarea")){S.taV[(S.coach||"")+e.target.id]=e.target.value;grow(e.target);}});})();
+
+</script>
+<script>
+/* ===== Verbatims gagnés / perdus, et cohortes de leads ===== */
+S.vgp=S.vgp||"prospect";S.vgpMore=S.vgpMore||false;
+function vgpCard(R){const txt=!window.__chargerTextes||window.__textesOk;
+ const W=R.filter(r=>r.resultat==="Gagné"),P=R.filter(r=>r.resultat==="Perdu");
+ const pick=L=>L.flatMap(r=>(r.f.verbatims||[]).filter(v=>v.citation&&v.locuteur===S.vgp).map(v=>({v,r}))).sort((a,b)=>String(b.r.date_appel).localeCompare(String(a.r.date_appel)));
+ const qw=pick(W),qp=pick(P),max=S.vgpMore?20:6;
+ const themes=L=>{const c={};L.forEach(x=>{const k=x.v.categorie||"autre";c[k]=(c[k]||0)+1;});return c;},tw=themes(qw),tp=themes(qp);
+ const cats=[...new Set([...Object.keys(tw),...Object.keys(tp)])].filter(k=>VCAT[k]).sort((a,b)=>((tp[b]||0)+(tw[b]||0))-((tp[a]||0)+(tw[a]||0)));
+ const col=(L,cls,titre,n)=>`<div><h3 style="margin:0 0 8px;font-size:15px">${titre} <span class="lowtxt">· ${pl(L.length,"citation")} dans ${pl(n,"appel")}</span></h3>${L.length?L.slice(0,max).map(({v,r})=>`<div class="vq ${cls}" style="margin:0 0 8px;cursor:pointer" data-open="${esc(r.call_id)}" title="Ouvrir la fiche de l’appel"><div><p>« ${esc(v.citation)} »</p><small>${esc(r.commercial)} · ${fdate(r.date_appel)}${v.categorie&&VCAT[v.categorie]?" · "+VCAT[v.categorie]:""}</small></div></div>`).join(""):'<p class="lowtxt">Aucune citation sur la période.</p>'}</div>`;
+ return `<div class="card s12" id="vgp"><div class="ch"><div><h2>Ce qui se dit dans les appels gagnés et perdus ${i("vgp")}</h2><p>Les mêmes types de phrases, côte à côte : ce qui revient quand l’appel signe, et quand il ne signe pas. Cliquez sur une citation pour ouvrir l’appel.</p></div></div>
+ <div class="vtabs" style="margin:0 0 12px"><button data-vgp="prospect" aria-pressed="${S.vgp==="prospect"}">Ce que disent les prospects</button><button data-vgp="commercial" aria-pressed="${S.vgp==="commercial"}">Ce que disent les commerciaux</button></div>
+ ${txt?`${cats.length?`<div class="lowtxt" style="margin:0 0 12px">Thèmes : ${cats.map(k=>`<b>${VCAT[k]}</b> ${pct(tw[k]||0,qw.length)??0} % des citations des gagnés, ${pct(tp[k]||0,qp.length)??0} % des perdus`).join(" · ")}</div>`:""}
+ <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px">${col(qw,"won","Appels gagnés",W.length)}${col(qp,"lost","Appels perdus",P.length)}</div>
+ ${(qw.length>6||qp.length>6)?`<button class="more" data-vgpmore>${S.vgpMore?"Voir moins":"Voir plus de citations"}</button>`:""}`:'<p class="lowtxt">Chargement des citations…</p>'}</div>`;}
+TIPS.vgp="Citations relevées par l’analyse dans les appels dont le résultat Salesforce est connu : à gauche les appels gagnés, à droite les appels perdus, des plus récentes aux plus anciennes. Les thèmes indiquent, pour chaque type de citation, sa part dans les gagnés et dans les perdus : un thème bien plus présent d’un côté est un signal à creuser.";
+document.addEventListener("click",e=>{const b=e.target.closest("[data-vgp]");if(b){S.vgp=b.dataset.vgp;render();return;}if(e.target.closest("[data-vgpmore]")){S.vgpMore=!S.vgpMore;render();}});
+function cohortesCard(R){const H=window.__HEBDO;if(!H||!H.cohortes||!Object.keys(H.cohortes).length)return "";
+ const fc=document.getElementById("fCom"),one=fc&&fc.value,who=new Set(one?[nomCle(one)]:[...new Set(R.map(r=>r.commercial))].map(nomCle));
+ const moisFr=m=>{const [y,mm]=m.split("-");return ["janv.","févr.","mars","avr.","mai","juin","juil.","août","sept.","oct.","nov.","déc."][+mm-1]+" "+y;};
+ const now=new Date(),cur=now.getFullYear()*12+now.getMonth(),M=Object.keys(H.cohortes).sort().reverse().slice(0,6);
+ const rowsC=M.map(m=>{const t={n:0,o:0,g:[0,0,0,0,0,0,0]};Object.keys(H.cohortes[m]).forEach(k=>{if(!who.has(k))return;const c=H.cohortes[m][k];t.n+=c.n;t.o+=c.o;c.g.forEach((v,j)=>t.g[j]+=v);});return{m,t,age:cur-(+m.slice(0,4)*12+(+m.slice(5,7)-1))};}).filter(x=>x.t.n);
+ if(!rowsC.length)return "";
+ const cell=(v,ok)=>ok?`<td class="n" style="background:color-mix(in srgb,var(--pos) ${Math.min(70,Math.round((v||0)*1.4))}%,transparent);font-weight:600">${v} %</td>`:'<td class="n lowtxt">·</td>';
+ return `<div class="card s12" id="cohortes"><div class="ch"><div><h2>Cohortes de leads ${i("cohortes")}</h2><p>Chaque ligne suit les leads arrivés un même mois : la part signée dans le mois, puis en cumulé les mois suivants.${one?` Leads de ${esc(one)}.`:""}</p></div></div>
+ <div class="tw"><table><thead><tr><th>Mois d’arrivée</th><th>Leads</th><th>Passés en opportunité</th><th>Signés dans le mois</th><th>À 1 mois</th><th>À 2 mois</th><th>À 3 mois</th><th>À 4 mois et plus</th></tr></thead><tbody>
+ ${rowsC.map(({m,t,age})=>{let cum=0;const c=[0,1,2,3,4].map(j=>{cum+=j<4?t.g[j]:t.g.slice(4).reduce((a,b)=>a+b,0);return cell(pct(cum,t.n)??0,age>=j);});return `<tr><td><b>${moisFr(m)}</b></td><td class="n">${t.n}</td><td class="n">${pct(t.o,t.n)??0} %</td>${c.join("")}</tr>`;}).join("")}</tbody></table></div>
+ <p class="lowtxt" style="margin:10px 0 0">« · » : délai pas encore écoulé. Une cohorte récente paraît toujours plus faible : comparez les mois sur la même colonne.</p></div>`;}
+TIPS.cohortes="Les leads sont regroupés selon leur mois d’arrivée (date d’affectation ou de création dans Salesforce). Pour chaque mois : la part passée en opportunité, puis la part signée (opportunité « Fermée gagnée ») dans le mois même, et en cumulé 1, 2, 3 et 4 mois ou plus après. Cela montre en combien de temps les leads se transforment, et si un mois de leads a été meilleur qu’un autre. Le filtre commercial s’applique.";
+(function(){const _r=render;render=function(){_r();if(window.__batch)return;const v=document.getElementById("view");if(!v)return;let R;try{R=rows();}catch(e){return;}
+ if(S.tab==="verbatims"&&!document.getElementById("vgp")){const h=vgpCard(R);if(h)v.insertAdjacentHTML("afterbegin",h);}
+ if(S.tab==="synthese"&&!document.getElementById("cohortes")){const h=cohortesCard(R);if(h)v.insertAdjacentHTML("beforeend",h);}};})();
+
+</script>
+<script>
+/* ===== Onglet Verbatims : une seule carte (qui parle × thème × gagnés / perdus) ===== */
+S.vth=S.vth||"";
+verb=function(R){return "";};
+vgpCard=function(R){const txt=!window.__chargerTextes||window.__textesOk;
+ const W=R.filter(r=>r.resultat==="Gagné"),P=R.filter(r=>r.resultat==="Perdu");
+ const base=L=>L.flatMap(r=>(r.f.verbatims||[]).filter(v=>v.citation&&v.locuteur===S.vgp).map(v=>({v,r})));
+ const bw=base(W),bp=base(P),pick=L=>L.filter(x=>!S.vth||x.v.categorie===S.vth).sort((a,b)=>String(b.r.date_appel).localeCompare(String(a.r.date_appel)));
+ const qw=pick(bw),qp=pick(bp),max=S.vgpMore?20:6;
+ const cnt={};[...bw,...bp].forEach(x=>{const k=x.v.categorie;if(VCAT[k])cnt[k]=(cnt[k]||0)+1;});
+ const cats=Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a]);if(S.vth&&!cnt[S.vth])S.vth="";
+ const part=(L,k)=>pct(L.filter(x=>x.v.categorie===k).length,L.length)??0;
+ const col=(L,cls,titre,n)=>`<div><h3 style="margin:0 0 8px;font-size:15px">${titre} <span class="lowtxt">· ${pl(L.length,"citation")} dans ${pl(n,"appel")}</span></h3>${L.length?L.slice(0,max).map(({v,r})=>`<div class="vq ${cls}" style="margin:0 0 8px;cursor:pointer" data-open="${esc(r.call_id)}" title="Ouvrir la fiche de l’appel"><div><p>« ${esc(v.citation)} »</p><small>${esc(r.commercial)} · ${fdate(r.date_appel)}${v.categorie&&VCAT[v.categorie]?" · "+VCAT[v.categorie]:""}</small></div></div>`).join(""):'<p class="lowtxt">Aucune citation sur la période.</p>'}</div>`;
+ return `<div class="card s12" id="vgp"><div class="ch"><div><h2>Les verbatims : appels gagnés et perdus ${i("vgp")}</h2><p>Les mots exacts des prospects et des commerciaux, côte à côte selon que l’appel a signé ou non. Cliquez sur une citation pour ouvrir l’appel.</p></div></div>
+ <div class="vtabs" style="margin:0 0 8px"><button data-vgp="prospect" aria-pressed="${S.vgp==="prospect"}">Ce que disent les prospects</button><button data-vgp="commercial" aria-pressed="${S.vgp==="commercial"}">Ce que disent les commerciaux</button></div>
+ <div class="vtabs" style="flex-wrap:wrap;margin:0 0 12px"><button data-vth="" aria-pressed="${!S.vth}">Tous les thèmes</button>${cats.map(k=>`<button data-vth="${k}" aria-pressed="${S.vth===k}">${VCAT[k]} (${cnt[k]})</button>`).join("")}</div>
+ ${txt?`${!S.vth&&cats.length?`<div class="lowtxt" style="margin:0 0 12px">Part de chaque thème : ${cats.map(k=>`<b>${VCAT[k]}</b> ${part(bw,k)} % des citations des gagnés, ${part(bp,k)} % des perdus`).join(" · ")}</div>`:""}
+ <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px">${col(qw,"won","Appels gagnés",W.length)}${col(qp,"lost","Appels perdus",P.length)}</div>
+ ${(qw.length>6||qp.length>6)?`<button class="more" data-vgpmore>${S.vgpMore?"Voir moins":"Voir plus de citations"}</button>`:""}`:'<p class="lowtxt">Chargement des citations…</p>'}</div>`;};
+TIPS.vgp="Citations relevées par l’analyse dans les appels dont le résultat Salesforce est connu, des plus récentes aux plus anciennes : appels gagnés à gauche, appels perdus à droite. Choisissez qui parle (prospects ou commerciaux) et un thème (freins, irritants, besoins, arguments, bonnes pratiques). La ligne « Part de chaque thème » compare les deux côtés : un thème bien plus présent dans les perdus est un signal à creuser.";
+document.addEventListener("click",e=>{const b=e.target.closest("[data-vth]");if(b){S.vth=b.dataset.vth;render();}});
 
 </script>
 </body>
