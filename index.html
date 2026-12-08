@@ -1891,7 +1891,7 @@ document.addEventListener("toggle",e=>{const pre=e.target.querySelector&&e.targe
   ["Appels analysés sur appels passés","Combien de ses appels de plus de 90 secondes (d’après Salesforce) ont pu être analysés, c’est-à-dire avaient un enregistrement et une transcription Aircall. Sous 80 %, ses chiffres reposent sur une partie de ses appels seulement."],
   ["Frein levé","Après la réponse du commercial, le prospect ne revient pas sur son frein et l’échange avance. « Partiellement » : il hésite encore. « Maintenu » : il reste sur sa position."],
   ["Sans réponse","Le commercial ne répond pas au frein : il change de sujet, abandonne ou clôt l’échange."],
-  ["Étape à travailler en priorité","L’étape de l’appel que le commercial maîtrise le moins bien par rapport à l’équipe, quand l’écart dépasse 15 points. « Rien de prioritaire » : sa méthode est proche de celle de l’équipe. Ce n’est ni un classement ni un jugement sur son volume ou ses résultats."],
+  ["Étape à travailler en priorité","L’étape de l’appel que le commercial maîtrise le moins souvent, quand elle est sous l’objectif de 70 % de ses appels. « Au niveau » : toutes ses étapes atteignent l’objectif. Ce n’est ni un classement ni un jugement sur son volume ou ses résultats."],
   ["Niveau de méthode","Part des étapes maîtrisées dans ses appels, sur 100 : Excellent (80 et plus), Bon niveau (60 à 79), En progression (40 à 59), À accompagner (moins de 40)."],
   ["Appel parfait","Un appel où au moins 85 % des étapes évaluées sont maîtrisées, sans aucune étape non acquise (au moins 3 étapes évaluées)."]];
  const st=document.createElement("style");st.textContent='.gloss{position:fixed;inset:0;z-index:60;display:none;align-items:flex-start;justify-content:center;padding:6vh 16px;background:rgba(7,6,43,.45)}.gloss.on{display:flex}.gloss>div{background:var(--card);color:var(--ink);border-radius:16px;max-width:720px;width:100%;max-height:84vh;overflow:auto;padding:24px 26px;box-shadow:0 20px 50px rgba(7,6,43,.3)}.gloss dt{font-weight:700;margin-top:14px}.gloss dd{margin:4px 0 0;color:var(--muted);line-height:1.5}.gloss h2{margin:0 0 4px}';document.head.appendChild(st);
@@ -1936,9 +1936,11 @@ document.addEventListener("click",e=>{const b=e.target.closest("[data-ofam]");if
 <script>
 /* ===== Retours du 4 novembre, suite ===== */
 /* Tableau « Performance par commercial » : colonne de coaching explicite, aide sur chaque colonne */
+const NIVEAU_CIBLE=70; /* objectif de maîtrise de chaque étape, en % des appels */
 teamRows=function(R){const T=rows(true),coms=[...new Set(R.map(r=>r.commercial))];
  return coms.map(c=>{const L=T.filter(r=>r.commercial===c),g=winRate(L),gp=coachGap(L,T)[0];
-  const coach=L.length<3?'<span class="tag neu">Trop peu d’appels</span>':gp&&gp.d<=-15?`<span class="tag warn">${STEPS[gp.k]}</span><div class="lowtxt" style="margin-top:3px">maîtrisée dans ${gp.me} % de ses appels, contre ${gp.eq} % pour l’équipe</div>`:'<span class="tag won">Rien de prioritaire</span><div class="lowtxt" style="margin-top:3px">sa méthode est proche de celle de l’équipe</div>';
+  const fa=Object.keys(STEPS).map(k=>{const ev=X=>X.filter(r=>["maitrise","acquisition","non_acquis"].includes(lv(r.f.pitch?.[k]))),e=ev(L),et=ev(T);return{k,n:e.length,me:e.length?stepRate(e,k):null,eq:et.length?stepRate(et,k):null};}).filter(x=>x.n>=5).sort((a,b)=>a.me-b.me)[0];
+  const coach=L.length<3?'<span class="tag neu">Trop peu d’appels</span>':fa&&fa.me<NIVEAU_CIBLE?`<span class="tag warn">${STEPS[fa.k]}</span><div class="lowtxt" style="margin-top:3px">maîtrisée dans ${fa.me} % des appels où elle est évaluée (objectif ${NIVEAU_CIBLE} %${fa.eq!=null?`, équipe ${fa.eq} %`:""})</div>`:`<span class="tag won">Au niveau</span><div class="lowtxt" style="margin-top:3px">toutes ses étapes sont maîtrisées dans au moins ${NIVEAU_CIBLE} % de ses appels</div>`;
   return{c,n:L.length,g,coach};}).sort((a,b)=>(b.g??-1)-(a.g??-1)||b.n-a.n);};
 (function(){const _t=teamTable;teamTable=function(R,span,compact){return _t(R,span,compact)
  .replace("<th>Commercial</th>",`<th>Commercial ${i("col_com")}</th>`).replace("<th>Appels</th>",`<th>Appels analysés ${i("col_appels")}</th>`)
@@ -1946,7 +1948,7 @@ teamRows=function(R){const T=rows(true),coms=[...new Set(R.map(r=>r.commercial))
 TIPS.col_com="Le commercial, tel qu’il apparaît dans le nom de sa ligne Aircall. Cliquez sur une ligne pour ouvrir son profil.";
 TIPS.col_appels="Nombre de ses appels analysés sur la période choisie : appels de plus de 90 secondes, avec un enregistrement et une transcription Aircall.";
 TIPS.col_tx="Deals gagnés ÷ (deals gagnés + deals perdus), sur ses appels analysés de la période. Un deal est gagné quand l’opportunité Salesforce est « Fermée gagnée ». Les deals en cours ne comptent pas.";
-TIPS.col_focus="L’étape de l’appel qu’il maîtrise le moins bien par rapport à l’équipe, avec les deux pourcentages pour comparer. Elle n’apparaît que si l’écart dépasse 15 points ; sinon, « Rien de prioritaire ». Ce n’est ni un classement ni un jugement sur son volume d’appels ou ses résultats : c’est le premier sujet à aborder en coaching.";
+TIPS.col_focus="L’étape de l’appel qu’il maîtrise le moins souvent, quand elle est sous l’objectif de 70 % (calculé sur les appels où l’étape est évaluée, 5 au minimum ; le chiffre de l’équipe est donné pour comparer). « Au niveau » : toutes ses étapes atteignent l’objectif. Ce n’est ni un classement ni un jugement sur son volume d’appels ou ses résultats : c’est le premier sujet à aborder en coaching.";
 /* Couverture : appels analysés sur appels passés, en clair */
 addCouverture=function(){if(S.tab!=="equipe")return;const t=[...document.querySelectorAll("#view table")].find(x=>x.querySelector("tr[data-coach]"));if(!t||t.dataset.cov)return;t.dataset.cov="1";
  const hr=t.querySelector("thead tr");if(hr)hr.insertAdjacentHTML("beforeend",`<th>Appels analysés sur appels passés ${i("couverture")}</th>`);
