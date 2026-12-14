@@ -512,10 +512,16 @@ h1,h2,h3{color:var(--navy)}
    if(window.__textesOk&&D.textes)mergeTextes(m.fiches.filter(r=>D.textes[r.id]),D.textes);
    if(CACHE.textes_gz&&(CACHE.textes_upto||CACHE.textes_at)===prev){CACHE.textes_patch=Object.assign(CACHE.textes_patch||{},D.textes||{});CACHE.textes_upto=at;}
    CACHE.snap_at=at;gzipB64({at,appels:m.appels,fiches:m.fiches.map(r=>({id:r.id,data:compacte(r.data)}))}).then(z=>{if(CACHE.snap_at===at){CACHE.snap_gz=z;sauver();}}).catch(()=>{});}
-  else if(b.snap_gz){const d=await gunzip(b.snap_gz);CACHE.snap_gz=b.snap_gz;CACHE.snap_at=b.snap_at;delete b.snap_gz;b.cols.appels=d.appels;b.cols.fiches=d.fiches;window.__textesOk=false;}
+  else if(b.snap_gz){const d=await gunzip(b.snap_gz);if(!b.partiel){CACHE.snap_gz=b.snap_gz;CACHE.snap_at=b.snap_at;}delete b.snap_gz;b.cols.appels=d.appels;b.cols.fiches=d.fiches;window.__textesOk=false;}
   else if(b.textes_inclus){window.__textesOk=true;CACHE.snap_gz=null;}
-  FRESH=true;window.__FRESH=true;CACHE.me=b.me;CACHE.hebdo=b.hebdo;CACHE.small=petites(b.cols);apply(b);note("");sauver();
-  if(window.__textesVoulus)window.__chargerTextes();
+  FRESH=true;window.__FRESH=true;CACHE.me=b.me;CACHE.hebdo=b.hebdo;CACHE.small=petites(b.cols);apply(b);note(b.partiel?"Chargement de l’historique…":"");sauver();
+  /* première connexion : les 60 derniers jours sont affichés, l'historique complet arrive en arrière-plan */
+  if(b.partiel){window.__PARTIEL=true;call("bootstrap",null,true).then(async c=>{if(!c||!c.cols)return;
+    if(c.snap_gz){const d=await gunzip(c.snap_gz);CACHE.snap_gz=c.snap_gz;CACHE.snap_at=c.snap_at;c.cols.appels=d.appels;c.cols.fiches=d.fiches;}
+    else if(!c.textes_inclus)return;
+    window.__textesOk=!!c.textes_inclus;CACHE.me=c.me;CACHE.hebdo=c.hebdo;CACHE.small=petites(c.cols);window.__PARTIEL=false;apply(c);sauver();
+    if(window.__textesVoulus)window.__chargerTextes();}).catch(()=>{}).finally(()=>note(""));}
+  else if(window.__textesVoulus)window.__chargerTextes();
   return b;});
  /* textes des fiches (résumés, citations, exemples…) : chargés seulement quand un onglet en a besoin */
  let TX=null;
