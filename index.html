@@ -2069,13 +2069,13 @@ function draw(){const R=vis(),nW=LST.R.filter(r=>r.resultat==="Gagné").length,n
   <button data-lf="" class="${LST.filtre===""?"on":""}">Tous (${LST.R.length})</button><button data-lf="Perdu" class="${LST.filtre==="Perdu"?"on":""}">Perdus (${nL})</button><button data-lf="Gagné" class="${LST.filtre==="Gagné"?"on":""}">Gagnés (${nW})</button>
   <span style="flex:1"></span><button data-lcsv>Télécharger la liste</button></div>`;
  box.querySelector(".lbd").innerHTML=R.length?`<table><thead><tr><th>Date</th><th>Client</th><th>Commercial</th><th>Résultat</th><th>Ce qui s’est dit</th><th></th></tr></thead><tbody>${R.map(r=>{const x=LST.extrait?LST.extrait(r):"";
-  return `<tr><td class="n" style="white-space:nowrap">${fdate(r.date_appel)}</td><td>${e_(nomClient(r.client)||"Client non renseigné")}<div class="lowtxt">${Math.round((r.duree_s||0)/60)} min</div></td><td>${e_(r.commercial)}</td><td>${typeof resTag==="function"?resTag(r):e_(r.resultat||"–")}</td><td style="min-width:240px">${x||`<span class="lowtxt">${e_(r.f?.resume||"")}</span>`}</td><td><button class="btn alt" data-lopen="${e_(r.call_id)}">Écouter</button></td></tr>`;}).join("")}</tbody></table>`:`<p class="lowtxt" style="padding:16px 0">Aucun appel dans cette sélection.</p>`;}
+  return `<tr><td class="n" style="white-space:nowrap">${fdate(r.date_appel)}</td><td>${e_(nomClient(r.client)||"Client non renseigné")}<div class="lowtxt">${Math.round((r.duree_s||0)/60)} min</div></td><td>${e_(r.commercial)}</td><td>${typeof resTag==="function"?resTag(r):e_(r.resultat||"–")}</td><td style="min-width:240px">${x||`<span class="lowtxt">${e_(r.f?.resume||"")}</span>`}</td><td style="white-space:nowrap"><a class="btn alt" href="https://assets.aircall.io/calls/${encodeURIComponent(r.call_id)}/recording" target="_blank" rel="noopener" title="Ouvre l’enregistrement dans Aircall">Écouter ↗</a> <button class="btn alt" data-lopen="${e_(r.call_id)}" title="Voir la fiche d’analyse de l’appel">Fiche</button></td></tr>`;}).join("")}</tbody></table>`:`<p class="lowtxt" style="padding:16px 0">Aucun appel dans cette sélection.</p>`;}
 window.ouvrirListeAppels=function(titre,sous,R,extrait){LST.titre=titre;LST.sous=sous;LST.R=[...R].sort((a,b)=>String(b.date_appel).localeCompare(String(a.date_appel)));LST.extrait=extrait||null;
  LST.filtre=R.some(r=>r.resultat==="Perdu")&&R.some(r=>r.resultat!=="Perdu")&&/perdu/i.test(sous)?"Perdu":"";LST.coach=S.coach||null;draw();box.classList.add("on");back.classList.remove("on");
  try{const tx=window.__chargerTextes&&window.__chargerTextes();if(tx&&tx.then)tx.then(()=>{if(box.classList.contains("on"))draw();});}catch(e){}};
 function fermer(){box.classList.remove("on");}
 function csv(){const R=vis(),q=s=>'"'+String(s??"").replace(/"/g,'""')+'"';
- const lignes=[["Date","Client","Commercial","Résultat","Durée (min)","Résumé","Identifiant Aircall"].map(q).join(";")].concat(R.map(r=>[fdate(r.date_appel),nomClient(r.client),r.commercial,r.resultat||"",Math.round((r.duree_s||0)/60),r.f?.resume||"",r.call_id].map(q).join(";")));
+ const lignes=[["Date","Client","Commercial","Résultat","Durée (min)","Résumé","Écouter dans Aircall"].map(q).join(";")].concat(R.map(r=>[fdate(r.date_appel),nomClient(r.client),r.commercial,r.resultat||"",Math.round((r.duree_s||0)/60),r.f?.resume||"","https://assets.aircall.io/calls/"+r.call_id+"/recording"].map(q).join(";")));
  const u=URL.createObjectURL(new Blob(["﻿"+lignes.join("\n")],{type:"text/csv;charset=utf-8"})),a=document.createElement("a");a.href=u;a.download=("appels "+LST.titre).replace(/[^\p{L}\p{N} _.-]/gu,"").slice(0,80)+".csv";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000);}
 const objExtrait=c=>r=>{const o=(r.f?.objections||[]).find(o=>o.categorie===c);if(!o)return "";
  return `${o.verbatim_prospect?`<span class="lq">« ${e_(String(o.verbatim_prospect).replace(/^[«"\s]+|[»"\s]+$/g,""))} »</span>`:""}${o.type_reponse&&typeof REP!=="undefined"&&REP[o.type_reponse]?`<div class="lowtxt" style="margin-top:3px">Réponse : ${e_(REP[o.type_reponse])}</div>`:""}`;};
@@ -2126,6 +2126,11 @@ const _tr=teamRows;teamRows=function(R){return _tr(R).map(x=>{if(typeof x.coach!
 /* Appels sans date : ils ne doivent jamais bloquer l'affichage (graphiques par semaine, profil) */
 weekKey=function(d){const s=String(d||"").slice(0,10);if(!/^\d{4}-\d{2}-\d{2}$/.test(s))return "";const x=new Date(s+"T12:00:00");if(isNaN(x))return "";x.setDate(x.getDate()-((x.getDay()+6)%7));return x.toISOString().slice(0,10);};
 (function(){const _ws=weeklySvg;weeklySvg=function(R,names){return _ws((R||[]).filter(r=>weekKey(r.date_appel)),names);};})();
+</script>
+<script>
+/* Fiche d'un appel : lien direct vers l'enregistrement dans Aircall */
+(function(){const _rdA=renderDrawer;renderDrawer=function(){_rdA();const id=S.open,d=$("drawer");if(!id||!d||!d.classList.contains("open")||d.querySelector(".aclink"))return;
+ const h=d.querySelector("h3");if(h)h.insertAdjacentHTML("afterend",`<a class="btn alt aclink" style="display:inline-block;margin:6px 0 4px" href="https://assets.aircall.io/calls/${encodeURIComponent(id)}/recording" target="_blank" rel="noopener">Écouter l’appel dans Aircall ↗</a>`);};})();
 </script>
 </body>
 </html>
